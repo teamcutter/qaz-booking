@@ -234,5 +234,6 @@ h1 em,h2 em{font-style:normal;color:var(--purple)}
 .team-calendar-slot.is-demo .team-calendar-slot-action{background:#d6ead9;color:#4f8a5d}
 .team-calendar-reset{display:inline-flex;align-items:center;gap:10px;margin-top:18px;padding:0;border:0;background:transparent;color:#765a93;font-size:12px;font-weight:800;text-decoration:underline;text-underline-offset:4px}
 .team-calendar-reset:hover{color:#4d3b62}
+.team-calendar-full-link{margin-top:23px}
 @media(max-width:850px){.team-calendar-grid{grid-template-columns:1fr;gap:40px}.team-calendar-copy{max-width:650px}}
 @media(max-width:600px){.team-calendar-copy h2{font-size:clamp(35px,8vw,46px)}.team-calendar-copy>p:not(.team-calendar-status){font-size:15px}.team-calendar-app-top{padding:16px 17px}.team-calendar-app-body{padding:17px}.team-calendar-masters button{font-size:11px}.team-calendar-days button{font-size:11px}.team-calendar-summary{align-items:start;flex-direction:column}.team-calendar-slot{grid-template-columns:52px 1fr 27px;gap:8px;padding:10px}.team-calendar-slot-detail small{font-size:9px}}
