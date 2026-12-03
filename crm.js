@@ -15,14 +15,6 @@ const initialServices = [
   { id: 'styling', name: 'Укладка', duration: 60, price: 7000, enabled: true, icon: '✦' },
   { id: 'brows', name: 'Оформление бровей', duration: 40, price: 4500, enabled: true, icon: '◌' },
 ];
-const initialBookings = [
-  { id: 1, day: 0, time: '09:00', master: 'aigerim', client: 'alina', service: 'manicure', status: 'confirmed' },
-  { id: 2, day: 0, time: '10:30', master: 'dana', client: 'madina', service: 'haircut', status: 'confirmed' },
-  { id: 3, day: 0, time: '14:00', master: 'aigerim', client: 'aliya', service: 'styling', status: 'confirmed' },
-  { id: 4, day: 1, time: '10:30', master: 'aigerim', client: 'saule', service: 'brows', status: 'confirmed' },
-  { id: 5, day: 1, time: '15:30', master: 'dana', client: 'diana', service: 'manicure', status: 'confirmed' },
-  { id: 6, day: 2, time: '12:00', master: 'dana', client: 'alina', service: 'haircut', status: 'confirmed' },
-];
 const times = ['09:00', '10:30', '12:00', '14:00', '15:30', '17:00'];
 const formatMoney = value => `${new Intl.NumberFormat('ru-RU').format(value)} ₸`;
 const byId = id => document.getElementById(id);
@@ -37,8 +29,8 @@ const element = (tag, className, text) => {
 };
 
 let services = structuredClone(initialServices);
-let bookings = structuredClone(initialBookings);
-let nextBookingId = 7;
+let bookings = [];
+let calendarReady = false;
 let activeView = 'overview';
 let activeDay = 0;
 let activeMaster = 'all';
@@ -56,8 +48,30 @@ function dateLabel(day, options = { day: 'numeric', month: 'long' }) {
   return new Intl.DateTimeFormat('ru-RU', options).format(dateFor(day));
 }
 
+function dateKeyFor(day) {
+  const date = dateFor(day);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function dayForDate(date) {
+  return Math.round((new Date(`${date}T12:00:00`) - dateFor(0)) / 86400000);
+}
+
+function minutes(time) {
+  const [hour, minute] = String(time).split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+function bookingClientName(item) {
+  return item.customer_name || getClient(item.client)?.name || 'Клиент';
+}
+
+function bookingServiceName(item) {
+  return item.service_name || getService(item.service)?.name || 'Услуга';
+}
+
 function activeBookings() {
-  return bookings.filter(item => item.status !== 'cancelled');
+  return bookings;
 }
 
 function visitsLabel(count) {
@@ -67,8 +81,33 @@ function visitsLabel(count) {
   return 'визитов';
 }
 
-function bookingAt(day, master, time) {
-  return activeBookings().find(item => item.day === day && item.master === master && item.time === time);
+function bookingAt(day, master, time, duration = 60) {
+  const start = minutes(time);
+  return activeBookings().find(item => item.day === day && item.master === master
+    && start < minutes(item.time) + item.duration_minutes
+    && minutes(item.time) < start + duration);
+}
+
+async function loadCalendarBookings() {
+  const status = byId('calendar-sync-status');
+  try {
+    const rows = await window.qazBookingApi.listCalendarBookings(dateKeyFor(-30), dateKeyFor(30));
+    bookings = rows.map(row => ({
+      ...row,
+      day: dayForDate(row.appointment_date),
+      time: String(row.appointment_time).slice(0, 5),
+      master: row.master_id,
+      client: clients.find(client => client.name === row.customer_name)?.id,
+    }));
+    calendarReady = true;
+    status.textContent = 'Подтверждённые записи сохраняются в общей базе и видны после обновления страницы.';
+  } catch (error) {
+    bookings = [];
+    calendarReady = false;
+    status.textContent = 'Для общего календаря выполните обновлённый SQL в Supabase.';
+  }
+  byId('open-booking').disabled = !calendarReady;
+  render();
 }
 
 function notify(message) {
@@ -85,6 +124,147 @@ const viewMeta = {
   clients: ['КЛИЕНТЫ', 'База гостей', 'История примерных визитов и заметки рядом с записью.'],
   services: ['УСЛУГИ', 'Каталог услуг', 'Настройте, какие услуги доступны при создании записи.'],
 };
+
+const businessNames = {
+  salon: 'Салон красоты',
+  barber: 'Барбершоп',
+  nail: 'Nail-студия',
+  solo: 'Частный мастер',
+};
+const requestStatusNames = {
+  new: 'Новая',
+  in_progress: 'В работе',
+  handled: 'Обработана',
+  rejected: 'Отклонена',
+  confirmed: 'Подтверждена',
+  completed: 'Завершена',
+};
+
+function showRequestInCalendar(request) {
+  activeDay = dayForDate(request.appointment_date);
+  activeMaster = request.master_id;
+  byId('calendar-master').value = activeMaster;
+  render();
+  showView('calendar');
+}
+
+async function loadWebsiteRequests() {
+  const list = byId('website-requests-list');
+  const status = byId('website-requests-status');
+  status.textContent = 'Загружаем заявки...';
+  try {
+    const requests = await window.qazBookingApi.listRequests();
+    list.replaceChildren();
+    if (!requests.length) {
+      status.textContent = 'Заявок пока нет. Отправьте первую с главной страницы.';
+      return;
+    }
+    status.textContent = requests.some(request => request.statusUnavailable)
+      ? `Последние заявки: ${requests.length}. Для изменения статусов выполните обновлённый SQL.`
+      : `Последние заявки: ${requests.length}`;
+    requests.forEach(request => {
+      const row = element('article', 'crm-request-item');
+      const info = element('div', 'crm-request-info');
+      info.append(
+        element('strong', '', request.customer_name || 'Контакт не указан'),
+        element('span', '', request.customer_phone || 'Телефон не указан'),
+        element('span', '', `${request.service_name} · ${businessNames[request.business_type] || request.business_type} · ${request.duration_minutes} мин · ${formatMoney(request.price_tenge)}`),
+      );
+      const date = new Date(`${request.appointment_date}T12:00:00`);
+      const when = element('time', '', `${new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(date)} · ${String(request.appointment_time).slice(0, 5)}`);
+      when.dateTime = `${request.appointment_date}T${request.appointment_time}`;
+      const controls = element('div', 'crm-request-controls');
+      controls.append(when);
+      if (request.status === 'confirmed' || request.status === 'completed') {
+        controls.append(element('span', 'crm-request-confirmed', `${requestStatusNames[request.status]} · ${getMaster(request.master_id)?.name || 'Мастер'}`));
+        const show = element('button', 'crm-request-link', 'Показать в календаре');
+        show.type = 'button';
+        show.addEventListener('click', () => showRequestInCalendar(request));
+        controls.append(show);
+        if (request.status === 'confirmed') {
+          const cancel = element('button', 'crm-request-link', 'Отменить визит');
+          cancel.type = 'button';
+          cancel.addEventListener('click', async () => {
+            cancel.disabled = true;
+            try {
+              await window.qazBookingApi.updateRequestStatus(request.id, 'confirmed', 'rejected');
+              await Promise.all([loadCalendarBookings(), loadWebsiteRequests()]);
+              notify('Визит отменён, время снова свободно.');
+            } catch (error) {
+              cancel.disabled = false;
+              notify('Не удалось отменить визит. Обновите заявки и попробуйте ещё раз.');
+            }
+          });
+          controls.append(cancel);
+        }
+      } else {
+        const statusLabel = element('label', 'crm-request-status-label');
+        statusLabel.append(element('span', '', 'Статус'));
+        const select = element('select', 'crm-request-status-select');
+        select.setAttribute('aria-label', `Статус заявки: ${request.customer_name || 'клиент не указан'}`);
+        Object.entries(requestStatusNames).filter(([value]) => !['confirmed', 'completed'].includes(value)).forEach(([value, label]) => {
+          const option = element('option', '', label);
+          option.value = value;
+          select.append(option);
+        });
+        select.value = request.status;
+        select.disabled = Boolean(request.statusUnavailable);
+        select.addEventListener('change', async () => {
+          const previousStatus = request.status;
+          select.disabled = true;
+          try {
+            await window.qazBookingApi.updateRequestStatus(request.id, previousStatus, select.value);
+            await loadWebsiteRequests();
+            notify('Статус учебной заявки обновлён.');
+          } catch (error) {
+            select.value = previousStatus;
+            notify(error.message === 'Request changed'
+              ? 'Статус уже изменился. Обновите список заявок.'
+              : 'Не удалось изменить статус. Проверьте, что новый SQL выполнен в Supabase.');
+          } finally {
+            select.disabled = false;
+          }
+        });
+        statusLabel.append(select);
+        controls.append(statusLabel);
+        if (!request.statusUnavailable && ['new', 'in_progress'].includes(request.status)) {
+          const confirmGroup = element('div', 'crm-request-confirm-group');
+          const masterSelect = element('select', 'crm-request-status-select');
+          masterSelect.setAttribute('aria-label', `Мастер для заявки: ${request.customer_name}`);
+          masters.forEach(master => {
+            const option = element('option', '', master.name);
+            option.value = master.id;
+            masterSelect.append(option);
+          });
+          const confirm = element('button', 'crm-request-confirm', 'Подтвердить');
+          confirm.type = 'button';
+          confirm.addEventListener('click', async () => {
+            confirm.disabled = true;
+            masterSelect.disabled = true;
+            try {
+              await window.qazBookingApi.confirmRequest(request.id, request.status, masterSelect.value);
+              await Promise.all([loadCalendarBookings(), loadWebsiteRequests()]);
+              notify('Визит подтверждён и добавлен в общий календарь.');
+              showRequestInCalendar({ ...request, master_id: masterSelect.value });
+            } catch (error) {
+              confirm.disabled = false;
+              masterSelect.disabled = false;
+              notify(error.code === '23P01' || error.status === 409
+                ? 'У этого мастера время занято. Выберите другого мастера.'
+                : 'Не удалось подтвердить заявку. Обновите список и проверьте SQL.');
+            }
+          });
+          confirmGroup.append(masterSelect, confirm);
+          controls.append(confirmGroup);
+        }
+      }
+      row.append(info, controls);
+      list.append(row);
+    });
+  } catch (error) {
+    status.textContent = 'Не удалось загрузить заявки. Выполните обновлённый SQL в Supabase.';
+  }
+}
 
 function showView(view) {
   if (!viewMeta[view]) return;
@@ -105,12 +285,12 @@ function showView(view) {
 }
 
 function renderOverview() {
-  const current = activeBookings();
+  const current = activeBookings().filter(item => item.day >= 0 && item.day <= 2);
   byId('stat-bookings').textContent = String(current.length);
   byId('stat-today').textContent = String(current.filter(item => item.day === 0 && item.status === 'confirmed').length);
-  byId('stat-revenue').textContent = formatMoney(current.reduce((sum, item) => sum + getService(item.service).price, 0));
+  byId('stat-revenue').textContent = formatMoney(current.reduce((sum, item) => sum + item.price_tenge, 0));
 
-  const upcoming = current.filter(item => item.status === 'confirmed')
+  const upcoming = activeBookings().filter(item => item.day >= 0 && item.status === 'confirmed')
     .sort((a, b) => a.day - b.day || a.time.localeCompare(b.time)).slice(0, 5);
   const list = byId('upcoming-list');
   list.replaceChildren();
@@ -120,7 +300,7 @@ function renderOverview() {
     const date = element('div', 'crm-upcoming-date');
     date.append(element('strong', '', dateLabel(item.day, { day: 'numeric' })), element('span', '', dateLabel(item.day, { month: 'short' })));
     const info = element('div', 'crm-upcoming-info');
-    info.append(element('strong', '', getClient(item.client).name), element('span', '', `${getService(item.service).name} · ${getMaster(item.master).name}`));
+    info.append(element('strong', '', bookingClientName(item)), element('span', '', `${bookingServiceName(item)} · ${getMaster(item.master)?.name || 'Мастер'}`));
     row.append(date, info, element('time', '', item.time));
     list.append(row);
   });
@@ -134,7 +314,7 @@ function renderOverview() {
     label.append(element('span', `crm-avatar ${master.color}`, master.initials), element('strong', '', master.name), element('small', '', `${count} из ${times.length * 3} окон`));
     const meter = element('div', 'crm-meter');
     const fill = element('span');
-    fill.style.width = `${Math.round(count / (times.length * 3) * 100)}%`;
+    fill.style.width = `${Math.min(100, Math.round(count / (times.length * 3) * 100))}%`;
     meter.append(fill);
     row.append(label, meter);
     load.append(row);
@@ -142,7 +322,10 @@ function renderOverview() {
 }
 
 function renderCalendar() {
-  byId('calendar-date-title').textContent = `${activeDay === 0 ? 'Сегодня' : activeDay === 1 ? 'Завтра' : 'Через два дня'}, ${dateLabel(activeDay)}`;
+  byId('calendar-date-title').textContent = `${activeDay === 0 ? 'Сегодня, ' : activeDay === 1 ? 'Завтра, ' : ''}${dateLabel(activeDay, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  byId('calendar-date').min = dateKeyFor(-30);
+  byId('calendar-date').max = dateKeyFor(30);
+  byId('calendar-date').value = dateKeyFor(activeDay);
   document.querySelectorAll('[data-day]').forEach(button => {
     const selected = Number(button.dataset.day) === activeDay;
     button.classList.toggle('is-active', selected);
@@ -160,14 +343,16 @@ function renderCalendar() {
     heading.append(element('span', `crm-avatar ${master.color}`, master.initials), element('strong', '', master.name));
     grid.append(heading);
   });
-  times.forEach(time => {
+  const visibleTimes = [...new Set([...times, ...activeBookings().filter(item => item.day === activeDay).map(item => item.time)])]
+    .sort((a, b) => a.localeCompare(b));
+  visibleTimes.forEach(time => {
     grid.append(element('div', 'crm-grid-time', time));
     visibleMasters.forEach(master => {
       const cell = element('div', 'crm-grid-cell');
-      const booking = bookingAt(activeDay, master.id, time);
+      const booking = activeBookings().find(item => item.day === activeDay && item.master === master.id && item.time === time);
       if (booking) {
         const card = element('div', `crm-appointment ${master.color}`);
-        card.append(element('strong', '', getService(booking.service).name), element('span', '', getClient(booking.client).name));
+        card.append(element('strong', '', bookingServiceName(booking)), element('span', '', bookingClientName(booking)));
         const badge = element('small', '', booking.status === 'completed' ? 'Завершено' : 'Подтверждено');
         card.append(badge);
         const actions = element('div', 'crm-appointment-actions');
@@ -181,9 +366,12 @@ function renderCalendar() {
         actions.append(cancel);
         card.append(actions);
         cell.append(card);
+      } else if (bookingAt(activeDay, master.id, time)) {
+        cell.append(element('div', 'crm-busy-slot', 'Занято пересекающейся записью'));
       } else {
         const add = element('button', 'crm-free-slot', `Добавить на ${time}`);
-        add.type = 'button'; add.dataset.slot = time; add.dataset.master = master.id;
+        add.type = 'button'; add.disabled = !calendarReady || activeDay < 0;
+        add.dataset.slot = time; add.dataset.master = master.id;
         cell.append(add);
       }
       grid.append(cell);
@@ -226,8 +414,8 @@ function renderClients() {
   history.forEach(item => {
     const row = element('div', 'crm-history-row');
     const info = element('span');
-    info.append(element('strong', '', getService(item.service).name), element('small', '', `${dateLabel(item.day)} · ${item.time} · ${getMaster(item.master).name}`));
-    const status = item.status === 'cancelled' ? 'Отменено' : item.status === 'completed' ? 'Завершено' : 'Ожидается';
+    info.append(element('strong', '', bookingServiceName(item)), element('small', '', `${dateLabel(item.day)} · ${item.time} · ${getMaster(item.master)?.name || 'Мастер'}`));
+    const status = item.status === 'completed' ? 'Завершено' : 'Ожидается';
     row.append(info, element('em', `crm-status ${item.status}`, status));
     detail.append(row);
   });
@@ -275,7 +463,8 @@ function fillSelect(select, items, label) {
 function refreshTimes(preferredTime) {
   const day = Number(byId('booking-day').value);
   const master = byId('booking-master').value;
-  const free = times.filter(time => !bookingAt(day, master, time));
+  const duration = getService(byId('booking-service').value)?.duration || 60;
+  const free = times.filter(time => !bookingAt(day, master, time, duration));
   fillSelect(byId('booking-time'), free.map(time => ({ label: time, value: time })), 'Нет свободных окон');
   if (free.includes(preferredTime)) byId('booking-time').value = preferredTime;
   byId('save-booking').disabled = !free.length || !services.some(item => item.enabled);
@@ -286,15 +475,16 @@ function openBooking(preferred = {}) {
   fillSelect(byId('booking-client'), clients.map(client => ({ label: client.name, value: client.id })), 'Нет клиентов');
   fillSelect(byId('booking-service'), services.filter(item => item.enabled)
     .map(service => ({ label: `${service.name} · ${formatMoney(service.price)}`, value: service.id })), 'Нет доступных услуг');
-  fillSelect(byId('booking-day'), [0, 1, 2].map(day => ({ label: `${dateLabel(day)} · ${day === 0 ? 'сегодня' : day === 1 ? 'завтра' : 'через два дня'}`, value: String(day) })), 'Нет дней');
+  fillSelect(byId('booking-day'), Array.from({ length: 31 }, (_, day) => ({ label: dateLabel(day, { day: 'numeric', month: 'long', year: 'numeric' }), value: String(day) })), 'Нет дней');
   byId('booking-master').value = preferred.master || 'aigerim';
-  byId('booking-day').value = String(preferred.day ?? activeDay);
+  byId('booking-day').value = String(Math.max(0, Math.min(30, preferred.day ?? activeDay)));
   refreshTimes(preferred.time);
   dialog.showModal();
 }
 
 document.querySelectorAll('[data-view], [data-open-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view || button.dataset.openView)));
 document.querySelectorAll('[data-day]').forEach(button => button.addEventListener('click', () => { activeDay = Number(button.dataset.day); renderCalendar(); }));
+byId('calendar-date').addEventListener('change', event => { if (event.target.value) { activeDay = dayForDate(event.target.value); renderCalendar(); } });
 byId('calendar-master').addEventListener('change', event => { activeMaster = event.target.value; renderCalendar(); });
 byId('client-search').addEventListener('input', renderClients);
 byId('client-list').addEventListener('click', event => {
@@ -311,14 +501,21 @@ byId('service-list').addEventListener('click', event => {
   renderServices();
   notify(`${service.name}: ${service.enabled ? 'доступна' : 'выключена'} для новых записей.`);
 });
-byId('calendar-grid').addEventListener('click', event => {
+byId('calendar-grid').addEventListener('click', async event => {
   const action = event.target.closest('[data-action]');
   if (action) {
-    const booking = bookings.find(item => item.id === Number(action.dataset.id));
-    if (!booking || booking.status === 'cancelled') return;
-    booking.status = action.dataset.action === 'complete' ? 'completed' : 'cancelled';
-    render();
-    notify(booking.status === 'completed' ? 'Визит отмечен как завершённый.' : 'Пример записи отменён. Окно снова свободно.');
+    const booking = bookings.find(item => item.id === action.dataset.id);
+    if (!booking) return;
+    action.disabled = true;
+    try {
+      await window.qazBookingApi.updateRequestStatus(booking.id, booking.status,
+        action.dataset.action === 'complete' ? 'completed' : 'rejected');
+      await Promise.all([loadCalendarBookings(), loadWebsiteRequests()]);
+      notify(action.dataset.action === 'complete' ? 'Визит завершён в общем календаре.' : 'Визит отменён, время снова свободно.');
+    } catch (error) {
+      action.disabled = false;
+      notify('Не удалось изменить визит. Обновите календарь и попробуйте ещё раз.');
+    }
     return;
   }
   const slot = event.target.closest('[data-slot]');
@@ -327,22 +524,45 @@ byId('calendar-grid').addEventListener('click', event => {
 byId('open-booking').addEventListener('click', () => openBooking());
 byId('booking-master').addEventListener('change', () => refreshTimes());
 byId('booking-day').addEventListener('change', () => refreshTimes());
+byId('booking-service').addEventListener('change', () => refreshTimes());
 byId('close-dialog').addEventListener('click', () => dialog.close());
 byId('cancel-dialog').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
-form.addEventListener('submit', event => {
+form.addEventListener('submit', async event => {
   event.preventDefault();
   const day = Number(byId('booking-day').value);
   const master = byId('booking-master').value;
   const time = byId('booking-time').value;
   const service = byId('booking-service').value;
-  if (!time || !getService(service)?.enabled || bookingAt(day, master, time)) {
+  const selectedService = getService(service);
+  if (!calendarReady || !time || !selectedService?.enabled || bookingAt(day, master, time, selectedService.duration)) {
     byId('booking-error').textContent = 'Это окно или услуга уже недоступны. Выберите другой вариант.';
     byId('booking-error').hidden = false;
-    refreshTimes();
     return;
   }
-  bookings.push({ id: nextBookingId++, day, time, master, client: byId('booking-client').value, service, status: 'confirmed' });
+  const save = byId('save-booking');
+  save.disabled = true;
+  try {
+    await window.qazBookingApi.createCalendarBooking({
+      business_type: 'salon',
+      service_name: selectedService.name,
+      duration_minutes: selectedService.duration,
+      price_tenge: selectedService.price,
+      appointment_date: dateKeyFor(day),
+      appointment_time: time,
+      customer_name: getClient(byId('booking-client').value).name,
+      customer_phone: '+7 000 000 00 00',
+      master_id: master,
+    });
+    await loadCalendarBookings();
+  } catch (error) {
+    byId('booking-error').textContent = error.code === '23P01' || error.status === 409
+      ? 'Это время уже занято у выбранного мастера. Выберите другое.'
+      : 'Не удалось сохранить запись. Проверьте SQL и попробуйте ещё раз.';
+    byId('booking-error').hidden = false;
+    save.disabled = false;
+    return;
+  }
   activeDay = day;
   activeMaster = master;
   byId('calendar-master').value = master;
@@ -350,19 +570,29 @@ form.addEventListener('submit', event => {
   form.reset();
   render();
   showView('calendar');
-  notify(`Пример записи на ${time} добавлен. Обзор студии обновлён.`);
+  notify(`Учебная запись на ${time} сохранена в общем календаре.`);
 });
 byId('reset-demo').addEventListener('click', () => {
   services = structuredClone(initialServices);
-  bookings = structuredClone(initialBookings);
-  nextBookingId = 7;
   activeDay = 0;
   activeMaster = 'all';
   activeClient = clients[0].id;
   byId('calendar-master').value = 'all';
   byId('client-search').value = '';
   render();
-  notify('Демо возвращено к исходному состоянию.');
+  notify('Локальные настройки сброшены. Общие записи сохранены.');
 });
 
 render();
+loadCalendarBookings();
+loadWebsiteRequests();
+byId('refresh-requests').addEventListener('click', () => { loadWebsiteRequests(); loadCalendarBookings(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { loadWebsiteRequests(); loadCalendarBookings(); }
+});
+setInterval(() => {
+  if (document.visibilityState === 'visible') {
+    loadCalendarBookings();
+    if (activeView === 'overview') loadWebsiteRequests();
+  }
+}, 30000);

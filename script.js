@@ -117,17 +117,18 @@ days.forEach((button, index) => {
   const date = new Date(firstDemoDay);
   date.setDate(firstDemoDay.getDate() + index);
   const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date).replace('.', '').toUpperCase();
-  const displayDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' }).format(date);
+  const displayDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
   button.querySelector('small').textContent = weekday;
   button.querySelector('strong').textContent = String(date.getDate());
   button.dataset.day = displayDate;
+  button.dataset.date = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   button.setAttribute('aria-label', displayDate);
 });
 const submit = document.querySelector('#booking-submit');
 const times = makeSingleSelect('.time-options button', () => {
   recordDemoStart();
   submit.disabled = false;
-  submit.innerHTML = 'Показать итог выбора <span aria-hidden="true">↗</span>';
+  submit.innerHTML = 'Проверить детали записи <span aria-hidden="true">↗</span>';
 });
 
 const demoPersonas = {
@@ -169,7 +170,14 @@ const demoPersonas = {
   }
 };
 
+let pendingBooking = null;
+
 function resetDemoFlow() {
+  pendingBooking = null;
+  document.querySelector('#booking-customer-name').value = '';
+  document.querySelector('#booking-customer-phone').value = '';
+  document.querySelector('#booking-review-error').hidden = true;
+  document.querySelector('#booking-review').hidden = true;
   document.querySelector('#booking-result').hidden = true;
   document.querySelector('#booking-flow').hidden = false;
   document.querySelector('#result-details').textContent = '';
@@ -221,10 +229,84 @@ submit.addEventListener('click', () => {
   const service = services.find(button => button.classList.contains('selected'));
   const day = days.find(button => button.classList.contains('selected'));
   const time = times.find(button => button.classList.contains('selected'));
-  if (!time) return;
-  document.querySelector('#result-details').textContent = `${service.dataset.service} · ${service.dataset.duration} · ${service.dataset.price} · ${day.dataset.day}, ${time.dataset.time}`;
+  if (!service || !day || !time) return;
+  pendingBooking = {
+    businessType: personaButtons.find(button => button.classList.contains('is-active')).dataset.persona,
+    service: service.dataset.service,
+    duration: service.dataset.duration,
+    price: service.dataset.price,
+    day: day.dataset.day,
+    date: day.dataset.date,
+    time: time.dataset.time,
+  };
+  document.querySelector('#review-service').textContent = pendingBooking.service;
+  document.querySelector('#review-duration').textContent = pendingBooking.duration;
+  document.querySelector('#review-day').textContent = pendingBooking.day;
+  document.querySelector('#review-time').textContent = pendingBooking.time;
+  document.querySelector('#review-price').textContent = pendingBooking.price;
   document.querySelector('#booking-flow').hidden = true;
+  document.querySelector('#booking-review').hidden = false;
+  document.querySelector('#review-title').focus();
+});
+
+document.querySelector('#review-back').addEventListener('click', () => {
+  pendingBooking = null;
+  document.querySelector('#booking-review-error').hidden = true;
+  document.querySelector('#booking-review').hidden = true;
+  document.querySelector('#booking-flow').hidden = false;
+  submit.focus();
+});
+
+const customerNameInput = document.querySelector('#booking-customer-name');
+const customerPhoneInput = document.querySelector('#booking-customer-phone');
+[customerNameInput, customerPhoneInput].forEach(input => {
+  input.addEventListener('input', () => input.setCustomValidity(''));
+});
+
+document.querySelector('#review-confirm').addEventListener('click', async () => {
+  if (!pendingBooking) return;
+  const customerName = customerNameInput.value.trim();
+  const customerPhone = customerPhoneInput.value.trim();
+  customerNameInput.setCustomValidity(customerName.length >= 2 ? '' : 'Укажите имя не короче двух символов.');
+  if (!customerNameInput.reportValidity()) return;
+  const phoneDigits = customerPhone.replace(/\D/g, '');
+  customerPhoneInput.setCustomValidity(
+    /^[+0-9 ()-]{10,24}$/.test(customerPhone) && phoneDigits.length >= 10 && phoneDigits.length <= 15
+      ? '' : 'Введите телефон с 10–15 цифрами.',
+  );
+  if (!customerPhoneInput.reportValidity()) return;
+  const confirm = document.querySelector('#review-confirm');
+  const back = document.querySelector('#review-back');
+  const errorMessage = document.querySelector('#booking-review-error');
+  const { businessType, service, duration, price, day, date, time } = pendingBooking;
+  confirm.disabled = true;
+  back.disabled = true;
+  personaButtons.forEach(button => { button.disabled = true; });
+  errorMessage.hidden = true;
+  try {
+    await window.qazBookingApi.createRequest({
+      business_type: businessType,
+      service_name: service,
+      duration_minutes: Number.parseInt(duration, 10),
+      price_tenge: Number(price.replace(/\D/g, '')),
+      appointment_date: date,
+      appointment_time: time,
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      is_demo: true,
+    });
+  } catch (error) {
+    errorMessage.hidden = false;
+    return;
+  } finally {
+    confirm.disabled = false;
+    back.disabled = false;
+    personaButtons.forEach(button => { button.disabled = false; });
+  }
+  document.querySelector('#result-details').textContent = `${service} · ${duration} · ${price} · ${day}, ${time}`;
+  document.querySelector('#booking-review').hidden = true;
   document.querySelector('#booking-result').hidden = false;
+  trackGoal('booking_request_sent');
   if (!demoCompleted) {
     demoCompleted = true;
     trackGoal('demo_complete');

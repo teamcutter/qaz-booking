@@ -92,6 +92,28 @@ h1 em,h2 em{font-style:normal;color:var(--purple)}
 .booking-disclaimer{font-size:11px;color:#625b63;line-height:1.5}
 .result-link{display:inline-flex;align-items:center;gap:8px;margin-top:18px;color:var(--deep);font-size:12px;font-weight:800;text-decoration:underline;text-decoration-color:#b8a1c7;text-underline-offset:4px}
 
+.booking-review{min-height:545px;padding:32px 30px;display:flex;flex-direction:column;justify-content:center}
+.booking-review .booking-title p{margin-bottom:22px}
+.booking-review-details{margin:0;padding:7px 18px;background:#faf7fb;border:1px solid #eee6f0;border-radius:13px}
+.booking-review-details>div{display:flex;align-items:baseline;justify-content:space-between;gap:15px;padding:13px 0;border-bottom:1px solid #e9e0eb}
+.booking-review-details>div:last-child{border-bottom:0}
+.booking-review-details dt{color:#766e78;font-size:12px}
+.booking-review-details dd{margin:0;text-align:right;color:var(--ink);font-size:13px;font-weight:700}
+.booking-review-details .booking-review-total{padding:17px 0 12px}
+.booking-review-total dt,.booking-review-total dd{color:#5f4775;font-size:17px;font-weight:800}
+.booking-contact-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:17px}
+.booking-contact-fields label{display:grid;gap:7px;color:#5f5261;font-size:11px;font-weight:800}
+.booking-contact-fields input{width:100%;min-width:0;min-height:42px;padding:10px 12px;border:1px solid #d8cddd;border-radius:9px;background:#fff;color:var(--ink);font:inherit;font-size:12px}
+.booking-contact-fields input:focus{outline:3px solid #d5c3e2;outline-offset:1px}
+.booking-review-note{margin:18px 0;color:#625b63;font-size:11px;line-height:1.6}
+.booking-review-error{margin:0 0 14px;color:#ad3148;font-size:12px;font-weight:700;line-height:1.5}
+.booking-review-actions{display:grid;grid-template-columns:1fr 1.35fr;gap:10px}
+.booking-review-actions .button{min-height:48px;border-radius:9px;padding:11px 13px;font-size:11px;line-height:1.35;gap:7px;text-align:center}
+.booking-review-actions .button:disabled{cursor:wait;opacity:.6;transform:none}
+.booking-review-back{justify-content:center;background:#f4eff5;color:#5f4775}
+.booking-review-back:hover{background:#ebe1ef}
+@media(max-width:600px){.booking-review{min-height:0;padding:28px 17px}.booking-contact-fields,.booking-review-actions{grid-template-columns:1fr}.booking-review-actions .button{justify-content:center}}
+
 .comparison-section{position:relative;overflow:hidden;background:radial-gradient(circle at 72% 30%,#654c75 0,#3e304b 46%,#30283a 100%);color:#fff}
 .comparison-grid{display:grid;grid-template-columns:.95fr 1.05fr;align-items:center;gap:70px}
 .comparison-copy{position:relative;z-index:1}

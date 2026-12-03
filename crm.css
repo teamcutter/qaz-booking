@@ -69,8 +69,9 @@
 .crm-empty{padding:20px;color:#8c818b;font-size:14px;line-height:1.6}
 .crm-calendar-panel{padding:0;overflow:hidden}
 .crm-calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:27px 30px 20px}
-.crm-calendar-controls{display:flex;align-items:center;gap:11px;color:#7a707a;font-size:13px;font-weight:700}
+.crm-calendar-controls{display:flex;align-items:center;flex-wrap:wrap;gap:11px;color:#7a707a;font-size:13px;font-weight:700}
 .crm-calendar-controls select,.crm-form-grid select{appearance:none;min-height:42px;padding:9px 37px 9px 13px;border:1px solid #e3dbe5;border-radius:9px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23765a93' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 13px center;color:#4f4650;font-size:13px;font-weight:700;cursor:pointer}
+.crm-calendar-controls input{min-height:42px;padding:9px 12px;border:1px solid #e3dbe5;border-radius:9px;background:#fff;color:#4f4650;font:inherit;font-size:13px}
 .crm-days{display:flex;gap:8px;padding:0 30px 24px}
 .crm-days button{display:grid;gap:3px;min-width:128px;padding:11px 17px;border:1px solid #e6dce9;border-radius:10px;background:#fff;color:#776b78;text-align:left;font-size:13px;font-weight:800}
 .crm-days button small{font-size:11px;font-weight:600;color:#a298a3}
@@ -82,6 +83,8 @@
 .crm-grid-cell{min-height:120px;padding:7px;border-left:1px solid #f0ebef;border-bottom:1px solid #f0ebef}
 .crm-free-slot{display:grid;place-items:center;width:100%;height:100%;min-height:105px;border:1px dashed #ded1e4;border-radius:9px;background:#fdfbfe;color:#8d6ca3;font-size:12px;font-weight:700;transition:background .2s,border-color .2s}
 .crm-free-slot:hover{border-color:#765a93;background:#f4ebf8}
+.crm-free-slot:disabled{opacity:.5;cursor:not-allowed}
+.crm-busy-slot{display:grid;place-items:center;min-height:105px;padding:10px;border:1px solid #ebe4ec;border-radius:9px;background:#f7f4f7;color:#8d828d;text-align:center;font-size:12px;font-weight:700}
 .crm-appointment{display:grid;align-content:start;gap:5px;min-height:105px;padding:11px 12px;border-radius:9px}
 .crm-appointment.lilac{background:#eee3f4;color:#5d4273}.crm-appointment.peach{background:#f8e8de;color:#8c5e52}
 .crm-appointment strong{font-size:13px}.crm-appointment span{font-size:12px}.crm-appointment small{font-size:10px;opacity:.78}
@@ -135,3 +138,26 @@
 @media(max-width:800px){.crm-stats{grid-template-columns:1fr 1fr}.crm-stats .crm-stat:last-child{grid-column:1/-1}.crm-overview-grid,.crm-clients-layout{grid-template-columns:1fr}.crm-side-stack{grid-template-columns:1fr 1fr}.crm-calendar-grid{grid-template-columns:78px repeat(var(--master-count),minmax(225px,1fr))}}
 @media(max-width:600px){.crm-sidebar{padding:13px 16px}.crm-brand{font-size:19px}.crm-brand .brand-mark{width:24px;height:24px}.crm-nav button{font-size:12px;min-height:42px}.crm-nav button span{font-size:17px}.crm-topbar{padding:10px 18px}.crm-topbar-copy{font-size:9px;letter-spacing:.6px}.crm-topbar-actions{gap:10px}.crm-topbar-actions a{display:none}.crm-topbar-actions button{font-size:11px}.crm-user{width:30px;height:30px}.crm-main{padding:27px 16px 60px}.crm-page-intro{align-items:start;flex-direction:column;gap:19px;margin-bottom:24px}.crm-page-intro h1{font-size:36px}.crm-page-intro p{font-size:14px}.crm-primary{min-height:43px}.crm-stats{grid-template-columns:1fr;gap:11px}.crm-stats .crm-stat:last-child{grid-column:auto}.crm-stat{min-height:125px;padding:20px}.crm-stat strong{font-size:32px}.crm-panel{padding:20px}.crm-side-stack{grid-template-columns:1fr;gap:14px}.crm-overview-grid{gap:14px}.crm-upcoming-item{gap:9px}.crm-upcoming-info span{font-size:11px}.crm-upcoming-item time{font-size:12px}.crm-calendar-panel{padding:0}.crm-calendar-toolbar{align-items:start;flex-direction:column;padding:20px}.crm-days{padding:0 20px 20px;overflow-x:auto}.crm-days button{min-width:116px}.crm-calendar-grid{grid-template-columns:70px repeat(var(--master-count),minmax(210px,1fr))}.crm-grid-cell{min-height:110px}.crm-calendar-hint{padding:17px 20px}.crm-service-row{gap:10px}.crm-service-toggle{min-width:88px}.crm-dialog{padding:22px}.crm-form-grid{grid-template-columns:1fr;gap:13px}.crm-dialog-actions{flex-direction:column-reverse}.crm-dialog-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){.crm-primary,.crm-nav button,.crm-free-slot{transition:none}}
+
+.crm-requests-panel{margin-top:22px}
+.crm-requests-panel .crm-panel-head{margin-bottom:12px}
+.crm-requests-description,.crm-requests-status{margin:0;color:#766d77;font-size:13px;line-height:1.6}
+.crm-requests-status{margin-top:14px}
+.crm-request-list{display:grid;gap:10px;margin-top:17px}
+.crm-request-item{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:15px 17px;border:1px solid #ebe4ec;border-radius:12px;background:#fcfafd}
+.crm-request-info{display:grid;gap:5px;min-width:0}
+.crm-request-info strong{font-size:14px}
+.crm-request-info span,.crm-request-item time{color:#756b77;font-size:12px;line-height:1.5}
+.crm-request-controls{display:grid;justify-items:end;gap:9px;flex:none}
+.crm-request-item time{font-weight:700;text-align:right}
+.crm-request-status-label{display:flex;align-items:center;gap:8px;color:#756b77;font-size:12px;font-weight:700}
+.crm-request-status-select{min-height:35px;padding:6px 10px;border:1px solid #d9cbe0;border-radius:8px;background:#fff;color:#5e4a6f;font:inherit;font-weight:800;cursor:pointer}
+.crm-request-status-select:focus{outline:3px solid #d5c3e2;outline-offset:1px}
+.crm-request-status-select:disabled{opacity:.55;cursor:wait}
+.crm-request-confirm-group{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.crm-request-confirm{min-height:35px;padding:7px 12px;border:1px solid #765a93;border-radius:8px;background:#765a93;color:#fff;font-size:12px;font-weight:800;cursor:pointer}
+.crm-request-confirm:hover{background:#624878}
+.crm-request-confirm:disabled{opacity:.55;cursor:wait}
+.crm-request-confirmed{color:#5a7d66!important;font-weight:800}
+.crm-request-link{padding:2px 0;border:0;background:none;color:#765a93;font-size:12px;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media(max-width:600px){.crm-requests-panel{margin-top:14px}.crm-request-item{align-items:flex-start;flex-direction:column;gap:8px}.crm-request-controls{justify-items:start}.crm-request-confirm-group{justify-content:flex-start}.crm-request-item time{text-align:left}}

@@ -4,10 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f8f5f0" />
-    <meta name="description" content="Интерактивное демо CRM QazBooking: расписание мастеров, записи клиентов и услуги салона." />
+    <meta name="description" content="Интерактивное демо CRM QazBooking с вымышленными клиентами и открытым списком учебных заявок." />
     <title>Интерактивное демо CRM - QazBooking</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="crm.css" />
+    <script src="supabase-config.js" defer></script>
+    <script src="supabase-api.js" defer></script>
     <script src="crm.js" defer></script>
   </head>
   <body class="crm-page">
@@ -26,7 +28,7 @@
           <button type="button" data-view="services"><span aria-hidden="true">✳</span> Услуги</button>
         </nav>
         <div class="crm-sidebar-bottom">
-          <p><strong>Демо-режим</strong><br />Все имена и записи вымышлены. Изменения исчезнут после обновления страницы.</p>
+          <p><strong>Демо-режим</strong><br />Контакты вымышлены. Подтверждённые заявки и записи хранятся в общем календаре.</p>
           <a href="index.html#demo">Открыть демо для клиента</a>
         </div>
       </aside>
@@ -34,7 +36,7 @@
       <div class="crm-content">
         <header class="crm-topbar">
           <div class="crm-topbar-copy"><span class="crm-live-dot" aria-hidden="true"></span> ИНТЕРАКТИВНЫЙ ПРИМЕР CRM</div>
-          <div class="crm-topbar-actions"><a href="index.html">На главную</a><button type="button" id="reset-demo">Сбросить демо</button><span class="crm-user" aria-label="Профиль администратора">А</span></div>
+          <div class="crm-topbar-actions"><a href="index.html">На главную</a><button type="button" id="reset-demo">Сбросить настройки</button><span class="crm-user" aria-label="Демо-профиль администратора">А</span></div>
         </header>
 
         <main id="crm-main" class="crm-main">
@@ -46,9 +48,9 @@
           <section class="crm-view" id="view-overview" aria-labelledby="overview-title">
             <h2 class="crm-visually-hidden" id="overview-title">Обзор</h2>
             <div class="crm-stats">
-              <article class="crm-stat"><span>Записи на 3 дня</span><strong id="stat-bookings">0</strong><small>Подтверждённые и завершённые</small><span class="crm-stat-icon" aria-hidden="true">▦</span></article>
+              <article class="crm-stat"><span>Записи на 3 дня</span><strong id="stat-bookings">0</strong><small>В общем календаре</small><span class="crm-stat-icon" aria-hidden="true">▦</span></article>
               <article class="crm-stat"><span>Сегодня ожидаем</span><strong id="stat-today">0</strong><small>Гостей в расписании</small><span class="crm-stat-icon mint" aria-hidden="true">♡</span></article>
-              <article class="crm-stat"><span>Ожидаемая сумма</span><strong id="stat-revenue">0 ₸</strong><small>По активным записям в примере</small><span class="crm-stat-icon peach" aria-hidden="true">₸</span></article>
+              <article class="crm-stat"><span>Ожидаемая сумма</span><strong id="stat-revenue">0 ₸</strong><small>По записям на 3 дня</small><span class="crm-stat-icon peach" aria-hidden="true">₸</span></article>
             </div>
             <div class="crm-overview-grid">
               <section class="crm-panel crm-bookings-panel" aria-labelledby="upcoming-title">
@@ -57,18 +59,24 @@
               </section>
               <div class="crm-side-stack">
                 <section class="crm-panel crm-load-panel" aria-labelledby="load-title"><div class="crm-panel-head"><div><span class="crm-overline">КОМАНДА</span><h3 id="load-title">Загрузка мастеров</h3></div></div><div id="master-load"></div></section>
-                <section class="crm-tip"><span aria-hidden="true">✦</span><div><strong>Попробуйте сами</strong><p>Добавьте запись, отмените визит или отключите услугу. Обзор и расписание обновятся сразу.</p></div></section>
+                <section class="crm-tip"><span aria-hidden="true">✦</span><div><strong>Попробуйте сами</strong><p>Подтвердите заявку с сайта и выберите мастера. Визит появится в общем календаре.</p></div></section>
               </div>
             </div>
+            <section class="crm-panel crm-requests-panel" aria-labelledby="website-requests-title">
+              <div class="crm-panel-head"><div><span class="crm-overline">УЧЕБНОЕ ДЕМО</span><h3 id="website-requests-title">Заявки с сайта</h3></div><button type="button" class="crm-quiet" id="refresh-requests">Обновить</button></div>
+              <p class="crm-requests-description">Публичные учебные заявки с вымышленными контактами. Выберите мастера и подтвердите заявку, чтобы занять время в общем календаре. Действия доступны всем посетителям демо.</p>
+              <p class="crm-requests-status" id="website-requests-status" role="status">Загружаем заявки...</p>
+              <div class="crm-request-list" id="website-requests-list"></div>
+            </section>
           </section>
 
           <section class="crm-view" id="view-calendar" aria-labelledby="calendar-title" hidden>
             <h2 class="crm-visually-hidden" id="calendar-title">Расписание</h2>
             <div class="crm-panel crm-calendar-panel">
-              <div class="crm-calendar-toolbar"><div><span class="crm-overline">РАСПИСАНИЕ СТУДИИ</span><h3 id="calendar-date-title">Сегодня</h3></div><div class="crm-calendar-controls"><label for="calendar-master">Мастер</label><select id="calendar-master"><option value="all">Все мастера</option><option value="aigerim">Айгерим</option><option value="dana">Дана</option></select></div></div>
+              <div class="crm-calendar-toolbar"><div><span class="crm-overline">РАСПИСАНИЕ СТУДИИ</span><h3 id="calendar-date-title">Сегодня</h3></div><div class="crm-calendar-controls"><label for="calendar-date">Дата</label><input id="calendar-date" type="date" /><label for="calendar-master">Мастер</label><select id="calendar-master"><option value="all">Все мастера</option><option value="aigerim">Айгерим</option><option value="dana">Дана</option></select></div></div>
               <div class="crm-days" role="group" aria-label="Выберите день"><button type="button" data-day="0" class="is-active" aria-pressed="true">Сегодня</button><button type="button" data-day="1" aria-pressed="false">Завтра</button><button type="button" data-day="2" aria-pressed="false">Через два дня</button></div>
               <div id="calendar-grid" class="crm-calendar-grid"></div>
-              <p class="crm-calendar-hint">Свободное окно открывает форму записи. Подтверждённую запись можно завершить или отменить.</p>
+              <p class="crm-calendar-hint" id="calendar-sync-status" role="status">Загружаем общий календарь...</p>
             </div>
           </section>
 
@@ -88,7 +96,7 @@
     <dialog id="booking-dialog" class="crm-dialog" aria-labelledby="dialog-title">
       <form id="booking-form" method="dialog">
         <div class="crm-dialog-head"><div><span class="crm-overline">НОВАЯ ЗАПИСЬ</span><h2 id="dialog-title">Добавить визит</h2></div><button type="button" class="crm-dialog-close" id="close-dialog" aria-label="Закрыть форму">×</button></div>
-        <p>Выберите данные для примера. Настоящая запись не создаётся.</p>
+        <p>Добавьте учебную запись с вымышленным клиентом. Время будет занято в общем календаре.</p>
         <div class="crm-form-grid"><label>Клиент<select id="booking-client" required></select></label><label>Услуга<select id="booking-service" required></select></label><label>Мастер<select id="booking-master" required><option value="aigerim">Айгерим</option><option value="dana">Дана</option></select></label><label>День<select id="booking-day" required></select></label><label class="crm-form-wide">Свободное время<select id="booking-time" required></select></label></div>
         <p class="crm-form-error" id="booking-error" role="alert" hidden></p>
         <div class="crm-dialog-actions"><button type="button" class="crm-secondary" id="cancel-dialog">Отмена</button><button type="submit" class="crm-primary" id="save-booking">Добавить запись</button></div>
